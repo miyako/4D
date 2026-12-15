@@ -36,7 +36,8 @@ runs:
         folder_path="${RUNNER_TEMP}/${name}"
         hdiutil attach -nobrowse -noverify "${dmg_path}" -mountpoint "${mountpoint}"
         cp -a "${mountpoint}" "${folder_path}"
-        ditto -c -k "${folder_path}" "${zip_path}"
+        #no extended attributes or resource forks: they would be packed as ._ files
+        ditto -c -k --norsrc --noextattr --noacl "${folder_path}" "${zip_path}"
         diskutil unmount "${mountpoint}"
         echo "zip_path=${zip_path}" >> $GITHUB_OUTPUT
       shell: bash
