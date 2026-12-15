@@ -48,20 +48,31 @@ runs:
   
     - name: codesign
       id: codesign
-      continue-on-error: true
       run: |
-        IFS=$'\n'; set -f
-        for f in $(find "${product_path}" -type f \( -perm +111 -o -name "*.dylib" -o -name "*.js" -o -name "*.json" -o -name "*.html" -o -name "*.so" \) | sort -r )
-        do 
-        xattr -c "${f}"; 
-        codesign --verbose --options=runtime --timestamp --force --sign "${sign}" --keychain "${keychain}" --entitlements "${entitlements_path}" "${f}"; 
+        set -euo pipefail
+        sign_item() {
+          xattr -c "$1"
+          codesign --verbose --options=runtime --timestamp --force --sign "${sign}" --keychain "${keychain}" --entitlements "${entitlements_path}" "$1"
+          signed+=("$1")
+        }
+        signed=()
+        #only Mach-O files carry an embedded signature: for anything else (PE, JSON, JS, HTML, scripts)
+        #codesign writes it to extended attributes, which notarization ignores and ditto packs as ._ files
+        while IFS= read -r -d '' f; do
+          if file -b "${f}" | grep -q '^Mach-O'; then
+            sign_item "${f}"
+          else
+            echo "skip (not Mach-O): ${f}"
+          fi
+        done < <(find "${product_path}" -type f -print0 | sort -rz)
+        #bundles last, deepest first, so each seals the code signed inside it
+        while IFS= read -r -d '' f; do
+          sign_item "${f}"
+        done < <(find "${product_path}" -type d \( -name "*.app" -o -name "*.framework" -o -name "*.bundle" -o -name "*.plugin" -o -name "*.kext" \) -print0 | sort -rz)
+        for f in "${signed[@]+"${signed[@]}"}"; do
+          codesign --verify --strict --verbose=2 "${f}"
         done
-        for f in $(find "${product_path}" -type d \( -name "*.app" -o -name "*.framework" -o -name "*.bundle"  -o -name "*.plugin" -o -name "*.kext" \) | sort -r )
-        do 
-        xattr -c "${f}"; 
-        codesign --verbose --options=runtime --timestamp --force --sign "${sign}" --keychain "${keychain}" --entitlements "${entitlements_path}" "${f}"; 
-        done
-        unset IFS; set +f
+        echo "signed and verified ${#signed[@]} item(s)"
       shell: bash  
       env:
         sign: ${{ inputs.sign }}
@@ -82,7 +93,16 @@ runs:
     - name: notarytool
       id: notarytool
       run: |
-        xcrun notarytool submit "${dmg_path}" --apple-id "${apple_id}" --team-id "${team_id}" --password "${password}"  --wait
+        set -euo pipefail
+        result="${RUNNER_TEMP}/notarytool.json"
+        xcrun notarytool submit "${dmg_path}" --apple-id "${apple_id}" --team-id "${team_id}" --password "${password}" --wait --output-format json | tee "${result}"
+        status=$(plutil -extract status raw -o - "${result}")
+        if [ "${status}" != "Accepted" ]; then
+          id=$(plutil -extract id raw -o - "${result}")
+          xcrun notarytool log "${id}" --apple-id "${apple_id}" --team-id "${team_id}" --password "${password}" || true
+          echo "::error::notarization ${status}"
+          exit 1
+        fi
       shell: bash  
       env:
         apple_id: ${{ inputs.apple_id }}   
