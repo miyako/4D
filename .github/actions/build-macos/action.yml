@@ -69,7 +69,10 @@ runs:
       PRODUCT_PATH="${PWD}/${BUILD_DIR}/${BUILD_PRODUCT_FOLDER_NAME}/${PRODUCT_NAME}${BUILD_PRODUCT_SUFFIX}.app"
       DMG_PATH="${PWD}/${BUILD_DIR}/${BUILD_PRODUCT_FOLDER_NAME}/${PRODUCT_NAME}${BUILD_PRODUCT_SUFFIX}.dmg"
       rm -f "${DMG_PATH}"
-      hdiutil create -format UDBZ -plist -srcfolder "${PRODUCT_PATH}" "${DMG_PATH}"
+      # auto-sizing under-allocates on macOS 26+ and fails with ENOSPC on large files
+      size_kb=$(du -sk "${PRODUCT_PATH}" | awk '{print $1}')
+      size_kb=$(( size_kb * 2 + 131072 ))
+      hdiutil create -format UDBZ -size "${size_kb}k" -plist -srcfolder "${PRODUCT_PATH}" "${DMG_PATH}"
       xcrun notarytool submit --keychain-profile "${NOTARYTOOL_KEYCHAIN_PROFILE}" "${DMG_PATH}" --wait
       xcrun stapler staple "${DMG_PATH}"
     shell: bash

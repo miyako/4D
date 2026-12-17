@@ -84,7 +84,10 @@ runs:
       id: hdiutil
       run: |
         rm -f "${dmg_path}"
-        hdiutil create -format UDBZ -plist -srcfolder "${product_path}" "${dmg_path}"
+        # auto-sizing under-allocates on macOS 26+ and fails with ENOSPC on large files
+        size_kb=$(du -sk "${product_path}" | awk '{print $1}')
+        size_kb=$(( size_kb * 2 + 131072 ))
+        hdiutil create -format UDBZ -size "${size_kb}k" -plist -srcfolder "${product_path}" "${dmg_path}"
       shell: bash  
       env:
         product_path: ${{ inputs.product_path }}
