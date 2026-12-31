@@ -1,0 +1,21 @@
+name: Convert Component Layout
+description: Convert a built .4dbase from the legacy layout to the notarization-ready Contents layout and install Info.plist.
+
+inputs:
+  product_path:
+    description: Path to the built .4dbase bundle
+    required: true
+  info_plist:
+    description: Repository-relative path to the authoritative component Info.plist
+    required: false
+    default: Info.plist
+
+runs:
+  using: composite
+  steps:
+    - name: Convert .4dbase to the Contents layout
+      shell: bash
+      env:
+        PRODUCT_PATH: ${{ inputs.product_path }}
+        INFO_PLIST: ${{ inputs.info_plist }}
+      run: python3 "${{ github.action_path }}/layout.py"

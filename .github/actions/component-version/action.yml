@@ -1,0 +1,66 @@
+name: Bump Component Version
+description: Read CFBundleShortVersionString from a stored Info.plist, bump it, and synchronize release metadata.
+
+inputs:
+  mode:
+    description: Semantic version bump (patch, minor, or major)
+    required: false
+    default: patch
+  info_plist:
+    description: Repository-relative path to the authoritative component Info.plist
+    required: false
+    default: Info.plist
+  package_json:
+    description: Repository-relative path to package.json to keep in sync
+    required: false
+    default: package.json
+  commit:
+    description: Commit and push the bumped metadata to the current branch
+    required: false
+    default: "true"
+
+outputs:
+  version:
+    description: The new x.y.z version
+    value: ${{ steps.bump.outputs.version }}
+  previous_version:
+    description: The version before the bump
+    value: ${{ steps.bump.outputs.previous_version }}
+  tag:
+    description: The release tag (the new version without a v prefix)
+    value: ${{ steps.bump.outputs.version }}
+
+runs:
+  using: composite
+  steps:
+    - name: Bump Info.plist version
+      id: bump
+      shell: bash
+      env:
+        MODE: ${{ inputs.mode }}
+        INFO_PLIST: ${{ inputs.info_plist }}
+        PACKAGE_JSON: ${{ inputs.package_json }}
+      run: python3 "${{ github.action_path }}/bump.py"
+
+    - name: Commit version metadata
+      if: ${{ inputs.commit == 'true' }}
+      shell: bash
+      env:
+        INFO_PLIST: ${{ inputs.info_plist }}
+        PACKAGE_JSON: ${{ inputs.package_json }}
+      run: |
+        set -euo pipefail
+        paths=("$INFO_PLIST")
+        if [ -f "$PACKAGE_JSON" ]; then paths+=("$PACKAGE_JSON"); fi
+        if [ -f package-lock.json ]; then paths+=("package-lock.json"); fi
+        if [ -f template.json ]; then paths+=("template.json"); fi
+        if git diff --quiet -- "${paths[@]}"; then
+          echo "No version metadata changes to commit."
+          exit 0
+        fi
+        git config --local user.name "github-actions[bot]"
+        git config --local user.email "41898282+github-actions[bot]@users.noreply.github.com"
+        git add -- "${paths[@]}"
+        git commit -m "Bump component version to ${{ steps.bump.outputs.version }}"
+        git pull --rebase origin "$GITHUB_REF_NAME"
+        git push origin "HEAD:$GITHUB_REF_NAME"
