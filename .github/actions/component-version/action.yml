@@ -72,4 +72,7 @@ runs:
       id: commit
       if: ${{ inputs.commit == 'true' }}
       shell: bash
-      run: echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      run: |
+        commit=$(git rev-parse HEAD)
+        echo "commit=$commit" >> "$GITHUB_OUTPUT"
+        echo "COMPONENT_VERSION_COMMIT=$commit" >> "$GITHUB_ENV"
