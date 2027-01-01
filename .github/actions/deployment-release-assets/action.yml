@@ -13,6 +13,10 @@ inputs:
    release_name: 
      required: true
      type: string  
+   commitish:
+     description: Optional commit SHA for the release tag; defaults to the current SHA
+     required: false
+     default: ""
 outputs:
    dmg_path:
      value: ${{ inputs.dmg_path }}
@@ -53,6 +57,7 @@ runs:
      with:
        tag_name: ${{ inputs.tag_name }}
        release_name: ${{ inputs.release_name }}
+       commitish: ${{ inputs.commitish || github.sha }}
        draft: false
        prerelease: false 
 
