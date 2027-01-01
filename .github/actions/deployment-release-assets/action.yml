@@ -14,7 +14,7 @@ inputs:
      required: true
      type: string  
    commitish:
-     description: Optional commit SHA for the release tag; defaults to the current SHA
+     description: Optional commit SHA for the release tag; defaults to COMPONENT_VERSION_COMMIT or the current SHA
      required: false
      default: ""
 outputs:
@@ -57,7 +57,7 @@ runs:
      with:
        tag_name: ${{ inputs.tag_name }}
        release_name: ${{ inputs.release_name }}
-       commitish: ${{ inputs.commitish || github.sha }}
+       commitish: ${{ inputs.commitish || env.COMPONENT_VERSION_COMMIT || github.sha }}
        draft: false
        prerelease: false 
 
